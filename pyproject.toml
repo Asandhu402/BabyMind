@@ -22,7 +22,7 @@ classifiers = [
 ]
 dependencies = [
     "PySide6>=6.12,<6.13",
-    "cryptography>=50.0.0,<51",
+    "cryptography>=50.0.0,<52",
 ]
 
 [project.optional-dependencies]
