@@ -139,7 +139,7 @@ class ApocalypseEnvironment:
             location = str(args.get("location", "")).lower()
             if location not in {"community centre", "clinic", "north ridge"}:
                 return {"ok": False, "message": "Unknown location. Search the map first."}
-            cost = 1 if location != "north ridge" else 2
+            cost = 0 if location != "north ridge" else 1
             if w.food < cost:
                 return {"ok": False, "message": "Too exhausted to travel; food reserve too low."}
             w.food -= cost
