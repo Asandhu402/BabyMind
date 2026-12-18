@@ -1,9 +1,0 @@
-[
-  {
-    "name": "BabyMind local Qwen",
-    "base_url": "http://127.0.0.1:39741",
-    "model": "local-model",
-    "timeout": 90,
-    "temperature": 0.2
-  }
-]
