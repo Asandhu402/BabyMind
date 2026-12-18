@@ -70,11 +70,14 @@ def evaluate(model, tokenizer, texts: list[str], device: str, max_length: int) -
     }
 
 
-def load_model(model_id: str, hybrid: bool, device: str, dtype):
+def load_model(model_id: str, hybrid: bool, device: str, dtype, adapter_path: str | None = None):
     if hybrid:
+        if adapter_path is None:
+            raise ValueError("Pass --adapter with a trained H1 adapter checkpoint")
         model = AuroraH1ForCausalLM.from_pretrained(
             model_id, torch_dtype=dtype, low_cpu_mem_usage=True
         )
+        model.load_adapter(adapter_path, map_location="cpu")
     else:
         model = AutoModelForCausalLM.from_pretrained(
             model_id, torch_dtype=dtype, low_cpu_mem_usage=True
@@ -86,6 +89,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True, help="JSONL file containing {'text': ...}")
     parser.add_argument("--model", default="huihui-ai/Huihui-Qwen3.5-0.8B-abliterated")
+    parser.add_argument("--adapter", required=True, help="Trained aurora_h1_adapter.pt checkpoint")
     parser.add_argument("--max-samples", type=int, default=100)
     parser.add_argument("--max-length", type=int, default=256)
     parser.add_argument("--device", default=None)
@@ -106,7 +110,7 @@ def main() -> int:
     results = {"model": args.model, "samples": len(data), "device": device}
     for label, hybrid in (("baseline", False), ("aurora_h1", True)):
         print(f"Evaluating {label} on {len(data)} examples...")
-        model = load_model(args.model, hybrid, device, dtype)
+        model = load_model(args.model, hybrid, device, dtype, args.adapter if hybrid else None)
         results[label] = evaluate(model, tokenizer, data, device, args.max_length)
         del model
         gc.collect()
