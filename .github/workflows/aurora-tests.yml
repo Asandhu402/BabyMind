@@ -43,7 +43,7 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest research.aurora_nova.test_event_field -v
-      - name: Test apocalypse simulation
+      - name: Test apocalypse simulation and model adapter
         env:
           PYTHONPATH: .
-        run: python -m unittest experiments.apocalypse.test_simulator -v
+        run: python -m unittest experiments.apocalypse.test_simulator experiments.apocalypse.test_llm_agent -v
