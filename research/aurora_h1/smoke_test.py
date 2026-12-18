@@ -21,7 +21,7 @@ def main():
     model = AuroraH1ForCausalLM.from_pretrained(
         args.model_id, torch_dtype=torch.float16 if device == "cuda" else torch.float32,
         trust_remote_code=args.trust_remote_code,
-    ).to(device)
+    ).to(device=device, dtype=dtype)
     encoded = tokenizer("AURORA-H1 prototype test.", return_tensors="pt")
     encoded = {k: v.to(device) for k, v in encoded.items()}
     labels = encoded["input_ids"].clone()
