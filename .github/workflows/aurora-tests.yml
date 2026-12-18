@@ -5,7 +5,7 @@ on:
     paths:
       - "research/aurora_h1/**"
       - "research/aurora_h5/**"
-      - "research/aurora_guard/**",
+      - "research/aurora_guard/**"
       - "research/aurora_nova/**"
       - ".github/workflows/aurora-tests.yml"
   push:
@@ -37,3 +37,11 @@ jobs:
         env:
           PYTHONPATH: research/aurora_guard
         run: python -m unittest research.aurora_guard.test_guard -v
+      - name: Test NOVA event-driven architecture
+        env:
+          PYTHONPATH: .
+        run: python -m unittest research.aurora_nova.test_event_field -v
+      - name: Test apocalypse simulation
+        env:
+          PYTHONPATH: .
+        run: python -m unittest experiments.apocalypse.test_simulator -v
