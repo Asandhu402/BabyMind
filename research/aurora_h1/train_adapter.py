@@ -67,7 +67,8 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    dtype = torch.float16 if device == "cuda" else torch.float32
+    dtype = (torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+             else torch.float32)
 
     tokenizer = AutoTokenizer.from_pretrained(
         args.model_id, trust_remote_code=args.trust_remote_code
@@ -77,7 +78,7 @@ def main():
     model = AuroraH1ForCausalLM.from_pretrained(
         args.model_id, torch_dtype=dtype,
         trust_remote_code=args.trust_remote_code,
-    ).to(device)
+    ).to(device=device, dtype=dtype)
     dataset = JsonlTextDataset(args.train_file, tokenizer, args.max_length)
     loader = DataLoader(
         dataset, batch_size=args.batch_size, shuffle=True,
