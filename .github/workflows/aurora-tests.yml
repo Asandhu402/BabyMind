@@ -5,12 +5,14 @@ on:
     paths:
       - "research/aurora_h1/**"
       - "research/aurora_h5/**"
+      - "research/aurora_guard/**"
       - ".github/workflows/aurora-tests.yml"
   push:
     branches: ["aurora-h1-prototype"]
     paths:
       - "research/aurora_h1/**"
       - "research/aurora_h5/**"
+      - "research/aurora_guard/**"
       - ".github/workflows/aurora-tests.yml"
 
 jobs:
@@ -29,3 +31,7 @@ jobs:
         env:
           PYTHONPATH: research/aurora_h1
         run: python research/aurora_h1/test_hybrid.py
+      - name: Test pre-commit capability guard
+        env:
+          PYTHONPATH: research/aurora_guard
+        run: python -m unittest research.aurora_guard.test_guard -v
