@@ -67,7 +67,7 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA requested but unavailable")
     device = ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-    dtype = (torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+    dtype = (torch.bfloat16 if device == "cuda" and torch.cuda.is_bf16_supported()
              else torch.float32)
 
     tokenizer = AutoTokenizer.from_pretrained(
