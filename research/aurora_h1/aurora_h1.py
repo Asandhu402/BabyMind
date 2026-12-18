@@ -80,6 +80,13 @@ class AuroraH1ForCausalLM(nn.Module):
         )
         return cls(backbone=backbone, freeze_backbone=True)
 
+    def train(self, mode: bool = True):
+        super().train(mode)
+        # The pretrained backbone is frozen; keep its dropout and other training
+        # behavior disabled while the newly added adapter learns.
+        self.backbone.eval()
+        return self
+
     def forward(self, input_ids: torch.Tensor,
                 attention_mask: Optional[torch.Tensor] = None,
                 labels: Optional[torch.Tensor] = None,
