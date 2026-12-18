@@ -1,56 +1,80 @@
-# AURORA-H5: controlled self-improving AI system
+# AURORA-H5: integrated local AI research prototype
 
-**Status: architecture and safe research scaffold. Not a trained or validated AI.**
+**Status: connected inference scaffold; real checkpoint load, training and benchmark validation still pending.**
 
-AURORA-H5 is the next system-level target built around a replaceable neural core. It combines five cooperating capabilities:
+AURORA-H5 is a system around a replaceable neural core. Its five layers are:
 
-1. **Hybrid neural core** — a pretrained language model plus optional recurrent/adaptive pathways (the current H1 work is the first neural experiment).
-2. **Adaptive reasoning** — a conservative task router selects direct answering, retrieval, multi-step reasoning, simulator-backed planning, or permissioned tool use.
-3. **Persistent memory** — provenance-tagged episodic records and retrieval, kept outside model weights.
-4. **World-model interface** — compare action sequences through an explicit simulator/environment adapter. The included planner is only a generic interface, not a learned world model.
-5. **Controlled self-improvement** — propose bounded configuration changes, evaluate them in isolation, promote only measured improvements, and retain rollback snapshots.
+1. **Hybrid neural core** — Qwen3.5 with the experimental H1 GRU recurrent pathway and adaptive embedding fusion.
+2. **Adaptive reasoning** — deterministic first-pass routing for direct answers, memory retrieval, multi-step tasks, planning and permission-gated action requests.
+3. **Persistent memory** — explicit local episodic memory with source provenance and lexical retrieval.
+4. **World-model interface** — rollout planning against a caller-supplied simulator. No learned world model is claimed yet.
+5. **Controlled self-improvement** — bounded configuration experiments, fixed evaluation gates, version records and rollback. It cannot edit production source, permissions, safety rules or the host OS.
 
-## Non-negotiable architecture boundaries
+## Important model warning
 
-- The production model and current best adapter are immutable during an experiment.
-- Candidate experiments run in separate directories and never overwrite the incumbent.
-- Only allowlisted hyperparameters/configuration fields can be changed by the experiment controller.
-- No automatic edits to source code, permissions, safety rules, credentials, or the host operating system.
-- Promotion requires a minimum evaluation sample count, a quality improvement threshold, and no safety-metric regression beyond configured limits.
-- Every evaluation records the candidate configuration, metrics, parent version and timestamp.
-- A failed candidate is rejected; the previous best remains active.
-- Tool execution and real-world actions require a separate permission layer and explicit policies.
+The selected community checkpoint, `huihui-ai/Huihui-Qwen3.5-0.8B-abliterated`, is described by its model card as a proof-of-concept with substantially reduced refusal/safety filtering. H5 therefore does not automatically execute tools or real-world actions. Use local sandboxing and do not expose this model to untrusted tool access.
 
-## Current implementation
+## Current files
 
-- `reasoning_router.py`: inspectable task routing with bounded reasoning budgets and explicit tool-permission requirements.
-- `controller.py`: bounded candidate evaluation, promotion gate, version snapshots and rollback pointer.
-- `memory.py`: local JSONL episodic memory with provenance and lexical retrieval. This is a baseline store, not semantic/vector memory.
-- `planner.py`: generic rollout planner requiring a caller-supplied simulator. It does not pretend to predict the real world by itself.
-- `test_h5.py` and `test_router.py`: tests for promotion/rejection, memory retrieval, planner behavior and routing.
+- `runtime.py`: connects the neural model, router and memory for inference.
+- `run_local.py`: interactive local shell; `/remember ...` explicitly saves a local memory; `/quit` exits.
+- `reasoning_router.py`: transparent task routing and bounded reasoning budgets.
+- `memory.py`: JSONL episodic memory with provenance and lexical retrieval (not semantic/vector memory).
+- `planner.py`: generic rollout planner requiring a supplied simulator (not a learned world model).
+- `controller.py`: isolated candidate evaluation gates and rollback.
+- `test_*.py`: CPU-only tests using mock models for the integrated runtime and H5 components.
 
-## Run tests
+## Install on Ubuntu
 
-From the repository root:
+Use Python 3.11 or 3.12 in a virtual environment. From the repository root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r research/aurora_h1/requirements.txt
+```
+
+The Transformers dependency tracks its current GitHub main branch because Qwen3.5 support may not exist in older stable releases. This is a moving dependency; pin a tested commit before making a reproducible release.
+
+## Run the CPU-only scaffold tests
 
 ```bash
 python -m unittest discover -s research/aurora_h5 -p 'test_*.py' -v
 ```
 
-No model weights or network access are needed for these tests.
+These tests use mock model/tokenizer objects. Passing them does **not** prove that the real Qwen checkpoint loads.
 
-## How H5 connects to H1
+## Run AURORA-H5
 
-H1 remains the neural-core experiment. H5 is the larger cognitive system around that replaceable core. The controller deliberately does not claim that H1 has improved Qwen: a real baseline-vs-candidate benchmark is still required. A future integration should expose H1's adapter settings and checkpoint identity as allowlisted candidate parameters, then run the same fixed evaluation suite against both baseline and candidate.
+From the repository root:
 
-## Development order
+```bash
+python -m research.aurora_h5.run_local
+```
 
-1. Run the H5 scaffold tests.
-2. Load the exact selected Qwen checkpoint and verify real forward/generation compatibility.
-3. Establish baseline measurements on a fixed, held-out evaluation set.
-4. Train and evaluate H1 without changing the baseline.
-5. Connect episodic memory and retrieval to the model through a documented adapter.
-6. Connect the router to model inference and add simulator-backed planning.
-7. Enable bounded self-improvement only after repeatable evaluation exists.
+Options include `--device cpu`, `--device cuda`, `--baseline` (original model without H1), `--model MODEL_ID`, and `--memory PATH`.
 
-**Success means measured gains on predeclared tasks without unacceptable regressions.** More modules, longer reasoning, or self-modification alone do not count as improvement.
+First run downloads the checkpoint. CPU mode is the safe initial check on a laptop. The H1 generation path currently recomputes the full sequence at every token and will be slow; KV-cache support is future work.
+
+## Compare baseline against H1
+
+Prepare a JSONL file with one `{"text":"..."}` record per line. Use a held-out set that is not used for training:
+
+```bash
+python -m research.aurora_h1.evaluate --data path/to/held_out.jsonl --max-samples 100
+```
+
+The script compares mean next-token loss and perplexity on identical examples. This is a language-model metric, not a complete reasoning, memory or safety benchmark. A fair experiment needs the same tokenizer, data, context length and precision, plus repeated runs.
+
+## What is not yet complete
+
+- The real Qwen3.5 checkpoint has not yet been loaded in this environment.
+- H1 adapter training has not yet been run.
+- H5 memory retrieval is connected to prompts, but not yet to semantic embeddings.
+- The task router is heuristic, not a learned policy.
+- Planning requires a real simulator supplied by the application.
+- Self-improvement currently evaluates numeric configuration candidates; it does not autonomously redesign neural architecture.
+- No performance or capability improvement is claimed until held-out experiments demonstrate it.
+
+**Promotion rule:** no candidate replaces the incumbent without a measured quality gain, adequate sample count, and no prohibited safety regression.
