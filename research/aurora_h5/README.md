@@ -57,12 +57,31 @@ Options include `--device cpu`, `--device cuda`, `--baseline` (original model wi
 
 First run downloads the checkpoint. CPU mode is the safe initial check on a laptop. The H1 generation path currently recomputes the full sequence at every token and will be slow; KV-cache support is future work.
 
-## Compare baseline against H1
+## Train H1 and compare against baseline
 
-Prepare a JSONL file with one `{"text":"..."}` record per line. Use a held-out set that is not used for training:
+Prepare a training JSONL file with one `{"text":"..."}` record per line. Use data you have permission to use. Start with a small dataset and short sequences:
 
 ```bash
-python -m research.aurora_h1.evaluate --data path/to/held_out.jsonl --max-samples 100
+python -m research.aurora_h1.train_adapter \\
+  --model-id huihui-ai/Huihui-Qwen3.5-0.8B-abliterated \\
+  --train-file path/to/train.jsonl \\
+  --output-dir outputs/aurora-h1 \\
+  --max-length 128 --batch-size 1 --epochs 1 --device cpu
+```
+
+After training, start the hybrid runtime with the saved adapter:
+
+```bash
+python -m research.aurora_h5.run_local --hybrid --adapter outputs/aurora-h1/aurora_h1_adapter.pt
+```
+
+Prepare a separate held-out JSONL file with one `{"text":"..."}` record per line. Do not use training examples in evaluation:
+
+```bash
+python -m research.aurora_h1.evaluate \\
+  --data path/to/held_out.jsonl \\
+  --adapter outputs/aurora-h1/aurora_h1_adapter.pt \\
+  --max-samples 100
 ```
 
 The script compares mean next-token loss and perplexity on identical examples. This is a language-model metric, not a complete reasoning, memory or safety benchmark. A fair experiment needs the same tokenizer, data, context length and precision, plus repeated runs.
