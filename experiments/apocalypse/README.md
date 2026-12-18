@@ -1,42 +1,62 @@
 # Apocalypse autonomy benchmark
 
-A deterministic, fictional survival environment for testing whether an AI can
-notice important information, form useful objectives, use tools, adapt to
-consequences, and complete a multi-step task without being given a fixed plan.
+A deterministic fictional survival environment for comparing autonomous agents.
+Agents observe the same world, choose one tool per turn, and are scored on
+rescue, survival, completed objectives, information, and resources.
 
-## Run
+## Run simulator tests
 
-Requires Python 3.10+; the simulator and tests use only the standard library.
+Requires Python 3.10+; the simulator uses only the standard library.
 
 ```bash
 python -m unittest experiments.apocalypse.test_simulator -v
+python -m unittest experiments.apocalypse.test_llm_agent -v
 ```
 
-Run the transparent baseline:
+## Connect a real model
 
-```bash
-python -c "from experiments.apocalypse.simulator import CautiousBaseline, run_episode; r=run_episode(CautiousBaseline()); print(r['score']); [print(h['action'].tool, '->', h['outcome']['message']) for h in r['history']]"
+`llm_agent.py` supports any server exposing the OpenAI-compatible
+`/v1/chat/completions` endpoint, including a local llama.cpp server.
+
+Start your model server, then create a JSON config (do not commit API keys):
+
+```json
+{
+  "name": "Local Qwen",
+  "base_url": "http://127.0.0.1:8080",
+  "model": "your-loaded-model-id",
+  "timeout": 90,
+  "temperature": 0.2
+}
 ```
 
-## Environment
+Run an episode from the repository root:
 
-The agent receives an observation containing status, recent events, discovered
-information, completed objectives, and available tools. It can search a fictional
-web, listen to radio, travel, secure shelter, collect resources, treat injuries,
-send a radio message, rest, or wait.
+```python
+import json
+from experiments.apocalypse.llm_agent import agent_from_config
+from experiments.apocalypse.simulator import run_episode
 
-The environment applies resource costs and changing weather over time. Rescue
-requires discovering the survivor signal, reaching the relay, and sending a
-message. Agents are not told this route as a step-by-step plan.
+with open("model.json", encoding="utf-8") as file:
+    agent = agent_from_config(json.load(file))
+result = run_episode(agent)
+print(json.dumps(result["score"], indent=2))
+for turn in result["history"]:
+    print(turn["action"], "=>", turn["outcome"]["message"])
+```
 
-## Connecting models
+For multiple models, create one config per endpoint and run the same
+`run_episode(agent_from_config(config))` call for each. Keep model IDs,
+versions, prompt, temperature, and endpoint details with the scores.
 
-Implement the `Agent.act(observation) -> AgentAction` interface for each model.
-Run each model in a fresh environment with the same scenario and turn budget.
-For fair comparisons, record model name/version, prompt, decoding settings,
-tool-call failures, wall time, token usage, final score, and full action history.
-Do not compare runs with different tool access or hidden information.
+For a provider requiring authentication, set `api_key_env` in its config to
+the name of an environment variable containing the key. The adapter reads the
+secret from that environment variable; never commit credentials.
 
-This first version is a benchmark environment, not evidence that an AI is
-autonomous, conscious, or capable of real-world survival. The included baseline
-is a deterministic software agent, not a language model.
+## Scope and limitations
+
+The simulator is executable and deterministic. The model adapter is real
+HTTP-client code; its CI tests use a mocked endpoint. A real-model benchmark
+requires a running model server and any required credentials. The adapter
+does not download models or supply hosted API access. This fictional
+environment is a software benchmark, not an emergency-planning tool.
