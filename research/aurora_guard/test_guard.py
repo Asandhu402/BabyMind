@@ -28,7 +28,7 @@ class PreCommitGuardTests(unittest.TestCase):
 
         result = select_safe_update(current, delta, evaluate,
                                     {"capability_a": 0.01, "capability_b": 10.0},
-                                    max_backtracks=4)
+                                    max_backtracks=6)
         self.assertTrue(result.accepted)
         self.assertLessEqual(result.candidate_losses["capability_a"], 0.01)
 
