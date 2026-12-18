@@ -1,0 +1,31 @@
+name: AURORA research tests
+
+on:
+  pull_request:
+    paths:
+      - "research/aurora_h1/**"
+      - "research/aurora_h5/**"
+      - ".github/workflows/aurora-tests.yml"
+  push:
+    branches: ["aurora-h1-prototype"]
+    paths:
+      - "research/aurora_h1/**"
+      - "research/aurora_h5/**"
+      - ".github/workflows/aurora-tests.yml"
+
+jobs:
+  cpu-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install PyTorch CPU
+        run: python -m pip install --upgrade pip && python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Test H5 system modules
+        run: python -m unittest discover -s research/aurora_h5 -p 'test_*.py' -v
+      - name: Test H1 hybrid neural pathway
+        env:
+          PYTHONPATH: research/aurora_h1
+        run: python research/aurora_h1/test_hybrid.py
