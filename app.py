@@ -1,4 +1,4 @@
-"""A lightweight GUI for comparing up to five locally hosted language models."""
+""""A local multi-model room where up to five models talk continuously."""
 from __future__ import annotations
 
 import json
@@ -6,6 +6,7 @@ import queue
 import shutil
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -15,6 +16,7 @@ import tkinter as tk
 
 MAX_MODELS = 5
 DEFAULT_PORTS = (39741, 39742, 39743, 39744, 39745)
+MAX_HISTORY_MESSAGES = 32
 
 
 @dataclass
@@ -43,17 +45,34 @@ def launch_gguf(model_path: str, server_binary: str, port: int, context: int = 2
     )
 
 
-def ask_model(slot: ModelSlot, prompt: str, system_prompt: str = "", timeout: int = 600) -> str:
+def ask_model(
+    slot: ModelSlot,
+    prompt: str = "",
+    system_prompt: str = "",
+    timeout: int = 600,
+    history: list[dict[str, str]] | None = None,
+) -> str:
     messages = []
     if system_prompt.strip():
         messages.append({"role": "system", "content": system_prompt.strip()})
-    messages.append({"role": "user", "content": prompt})
-    body = json.dumps({"model": slot.model_id, "messages": messages, "temperature": 0.7}).encode()
-    request = urllib.request.Request(slot.chat_url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    if history is not None:
+        messages.extend(history)
+    else:
+        messages.append({"role": "user", "content": prompt})
+    body = json.dumps({
+        "model": slot.model_id,
+        "messages": messages,
+        "temperature": 0.7,
+        "max_tokens": 256,
+    }).encode()
+    request = urllib.request.Request(
+        slot.chat_url, data=body,
+        headers={"Content-Type": "application/json"}, method="POST",
+    )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        return str(payload["choices"][0]["message"]["content"])
+        return str(payload["choices"][0]["message"]["content"]).strip()
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:1000]
         raise RuntimeError(f"HTTP {exc.code}: {detail}") from exc
@@ -64,11 +83,16 @@ def ask_model(slot: ModelSlot, prompt: str, system_prompt: str = "", timeout: in
 class Playground(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("BabyMind — Local AI Playground")
+        self.title("BabyMind — Local AI Room")
         self.geometry("1100x760")
         self.minsize(760, 560)
         self.slots: list[ModelSlot] = []
         self.events: queue.Queue = queue.Queue()
+        self.conversation: list[dict[str, str]] = []
+        self.conversation_lock = threading.Lock()
+        self.wake_worker = threading.Event()
+        self.shutdown = threading.Event()
+        self.worker_started = False
         self._build()
         self.after(100, self._drain_events)
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -76,8 +100,11 @@ class Playground(tk.Tk):
     def _build(self):
         root = ttk.Frame(self, padding=12)
         root.pack(fill=BOTH, expand=True)
-        ttk.Label(root, text="LOCAL AI PLAYGROUND", font=("Segoe UI", 17, "bold")).pack(anchor="w")
-        ttk.Label(root, text="Connect up to five offline models. Give them a prompt and compare what each one does.").pack(anchor="w", pady=(2, 12))
+        ttk.Label(root, text="LOCAL AI ROOM", font=("Segoe UI", 17, "bold")).pack(anchor="w")
+        ttk.Label(
+            root,
+            text="Connect up to five offline models. Send one message; they take turns replying to each other continuously.",
+        ).pack(anchor="w", pady=(2, 12))
 
         models = ttk.LabelFrame(root, text="Models (maximum 5)", padding=8)
         models.pack(fill=X)
@@ -92,29 +119,24 @@ class Playground(tk.Tk):
         self.model_list.pack(fill=X, pady=(8, 4))
         ttk.Button(models, text="Remove selected", command=self._remove_selected).pack(anchor="e")
 
-        prompt_frame = ttk.LabelFrame(root, text="Try something", padding=8)
-        prompt_frame.pack(fill=X, pady=10)
-        self.system_var = tk.StringVar(value="You are a helpful AI assistant. Answer naturally and clearly.")
-        ttk.Label(prompt_frame, text="Shared system instruction (optional)").pack(anchor="w")
-        ttk.Entry(prompt_frame, textvariable=self.system_var).pack(fill=X, pady=(2, 6))
-        ttk.Label(prompt_frame, text="Prompt / task").pack(anchor="w")
-        self.prompt = tk.Text(prompt_frame, height=4, wrap="word")
-        self.prompt.pack(fill=X, pady=(2, 6))
-        actions = ttk.Frame(prompt_frame)
-        actions.pack(fill=X)
-        self.run_button = ttk.Button(actions, text="Run on all connected models", command=self._run_all)
-        self.run_button.pack(side=LEFT)
-        ttk.Button(actions, text="Clear results", command=self._clear_results).pack(side=LEFT, padx=6)
-        self.status_var = tk.StringVar(value="Ready — add one or more local models.")
-        ttk.Label(actions, textvariable=self.status_var).pack(side=RIGHT)
-
-        results = ttk.LabelFrame(root, text="What the models did", padding=8)
-        results.pack(fill=BOTH, expand=True)
-        self.output = tk.Text(results, wrap="word", state="disabled", font=("Segoe UI", 10))
-        scroll = ttk.Scrollbar(results, command=self.output.yview)
+        room = ttk.LabelFrame(root, text="Live conversation", padding=8)
+        room.pack(fill=BOTH, expand=True, pady=10)
+        self.output = tk.Text(room, wrap="word", state="disabled", font=("Segoe UI", 10))
+        scroll = ttk.Scrollbar(room, command=self.output.yview)
         self.output.configure(yscrollcommand=scroll.set)
         scroll.pack(side=RIGHT, fill=Y)
         self.output.pack(side=LEFT, fill=BOTH, expand=True)
+
+        composer = ttk.LabelFrame(root, text="Your message", padding=8)
+        composer.pack(fill=X)
+        self.prompt = tk.Text(composer, height=3, wrap="word")
+        self.prompt.pack(fill=X, pady=(0, 6))
+        actions = ttk.Frame(composer)
+        actions.pack(fill=X)
+        self.send_button = ttk.Button(actions, text="Send message", command=self._send_message)
+        self.send_button.pack(side=LEFT)
+        self.status_var = tk.StringVar(value="Add models, then send a message to start the conversation.")
+        ttk.Label(actions, textvariable=self.status_var).pack(side=RIGHT)
 
     def _slot_added(self, slot: ModelSlot):
         if len(self.slots) >= MAX_MODELS:
@@ -123,18 +145,27 @@ class Playground(tk.Tk):
             messagebox.showwarning("Five-model limit", "You can connect a maximum of five models at once.")
             return
         self.slots.append(slot)
-        self.model_list.insert("", END, iid=str(id(slot)), values=(slot.name, slot.base_url, slot.source, "Connected" if slot.source == "endpoint" else "Starting"))
+        self.model_list.insert("", END, iid=str(id(slot)), values=(
+            slot.name, slot.base_url, slot.source,
+            "Connected" if slot.source == "endpoint" else "Starting",
+        ))
         if slot.process:
-            self.status_var.set(f"Started {slot.name}; first response may take a while while it loads.")
+            self.status_var.set(f"Started {slot.name}; waiting for its local server to load.")
 
     def _add_gguf(self):
         if len(self.slots) >= MAX_MODELS:
             messagebox.showinfo("Five-model limit", "Remove a model before adding another.")
             return
-        path = filedialog.askopenfilename(title="Choose a GGUF model", filetypes=[("GGUF models", "*.gguf"), ("All files", "*.*")])
+        path = filedialog.askopenfilename(
+            title="Choose a GGUF model",
+            filetypes=[("GGUF models", "*.gguf"), ("All files", "*.*")],
+        )
         if not path:
             return
-        binary = filedialog.askopenfilename(title="Choose llama-server executable (Cancel to use PATH)", filetypes=[("Executable", "llama-server*"), ("All files", "*")])
+        binary = filedialog.askopenfilename(
+            title="Choose llama-server executable (Cancel to use PATH)",
+            filetypes=[("Executable", "llama-server*"), ("All files", "*")],
+        )
         binary = binary or "llama-server"
         name = Path(path).stem
         port = next((p for p in DEFAULT_PORTS if all(s.base_url != f"http://127.0.0.1:{p}" for s in self.slots)), None)
@@ -163,16 +194,20 @@ class Playground(tk.Tk):
         for label, var in (("Display name", name), ("Base URL", url), ("Model ID", model_id)):
             ttk.Label(frame, text=label).pack(anchor="w")
             ttk.Entry(frame, textvariable=var, width=48).pack(fill=X, pady=(0, 7))
+
         def add():
+            from urllib.parse import urlparse
             base = url.get().strip().rstrip("/")
-            if not base.startswith("http://127.0.0.1") and not base.startswith("http://localhost"):
-                messagebox.showerror("Local only", "For offline safety, endpoints must use localhost / 127.0.0.1.", parent=dialog)
+            parsed = urlparse(base)
+            if parsed.scheme != "http" or parsed.hostname not in ("localhost", "127.0.0.1"):
+                messagebox.showerror("Local only", "For offline safety, use an http localhost / 127.0.0.1 address.", parent=dialog)
                 return
             if not name.get().strip() or not model_id.get().strip():
                 messagebox.showerror("Missing details", "Enter a name and model ID.", parent=dialog)
                 return
             self._slot_added(ModelSlot(name.get().strip(), base, model_id.get().strip()))
             dialog.destroy()
+
         ttk.Button(frame, text="Connect", command=add).pack(anchor="e")
 
     def _remove_selected(self):
@@ -187,41 +222,72 @@ class Playground(tk.Tk):
             self.slots.remove(slot)
         self.model_list.delete(target)
 
-    def _run_all(self):
-        prompt = self.prompt.get("1.0", END).strip()
-        if not prompt:
-            messagebox.showinfo("Enter a prompt", "Write a prompt or task first.")
+    def _send_message(self):
+        message = self.prompt.get("1.0", END).strip()
+        if not message:
             return
         if not self.slots:
             messagebox.showinfo("No models", "Add at least one local model first.")
             return
-        self.run_button.configure(state="disabled")
-        self.status_var.set("Running models in parallel…")
-        self._append(f"\n{'='*72}\nPROMPT\n{prompt}\n{'='*72}\n")
-        system = self.system_var.get()
-        self.pending = len(self.slots)
-        for slot in list(self.slots):
-            threading.Thread(target=self._worker, args=(slot, prompt, system), daemon=True).start()
+        self.prompt.delete("1.0", END)
+        with self.conversation_lock:
+            self.conversation.append({"role": "user", "content": message})
+            self.conversation = self.conversation[-MAX_HISTORY_MESSAGES:]
+        self._append(f"\nYOU\n{message}\n")
+        self.status_var.set("Models are talking…")
+        self.wake_worker.set()
+        if not self.worker_started:
+            self.worker_started = True
+            threading.Thread(target=self._conversation_loop, daemon=True).start()
 
-    def _worker(self, slot, prompt, system):
-        try:
-            answer = ask_model(slot, prompt, system)
-            self.events.put((slot.name, answer, None))
-        except Exception as exc:
-            self.events.put((slot.name, None, str(exc)))
+    def _conversation_loop(self):
+        index = 0
+        while not self.shutdown.is_set():
+            self.wake_worker.wait()
+            if self.shutdown.is_set():
+                break
+            slots = list(self.slots)
+            if not slots:
+                self.wake_worker.clear()
+                continue
+            slot = slots[index % len(slots)]
+            index += 1
+            with self.conversation_lock:
+                history = list(self.conversation)
+            try:
+                system = (
+                    "You are one participant in a live conversation with other independent local AI models and a human. "
+                    "Respond to the latest message in the shared conversation. Address the other models by their names "
+                    "when useful, challenge or build on their ideas, ask questions, and keep the discussion moving. "
+                    "Do not claim to be another model. Keep each turn focused and reasonably concise."
+                )
+                answer = ask_model(slot, system_prompt=system, history=history)
+                if not answer:
+                    answer = "(empty response)"
+                with self.conversation_lock:
+                    self.conversation.append({
+                        "role": "assistant",
+                        "content": f"[{slot.name}]: {answer}",
+                    })
+                    self.conversation = self.conversation[-MAX_HISTORY_MESSAGES:]
+                self.events.put(("message", slot.name, answer))
+            except Exception as exc:
+                self.events.put(("error", slot.name, str(exc)))
+                time.sleep(1.0)
+            if not self.slots:
+                self.wake_worker.clear()
 
     def _drain_events(self):
         while True:
             try:
-                name, answer, error = self.events.get_nowait()
+                kind, name, value = self.events.get_nowait()
             except queue.Empty:
                 break
-            self._append(f"\n--- {name} ---\n{answer if error is None else 'ERROR: ' + error}\n")
-            if getattr(self, "pending", 0):
-                self.pending -= 1
-                if self.pending == 0:
-                    self.run_button.configure(state="normal")
-                    self.status_var.set("Finished. Compare the responses above.")
+            if kind == "message":
+                self._append(f"\n{name}\n{value}\n")
+            else:
+                self._append(f"\n{name} — ERROR\n{value}\n")
+            self.status_var.set("Models are talking…" if self.slots else "Add a model to continue.")
         self.after(100, self._drain_events)
 
     def _append(self, value):
@@ -230,12 +296,9 @@ class Playground(tk.Tk):
         self.output.see(END)
         self.output.configure(state="disabled")
 
-    def _clear_results(self):
-        self.output.configure(state="normal")
-        self.output.delete("1.0", END)
-        self.output.configure(state="disabled")
-
     def _close(self):
+        self.shutdown.set()
+        self.wake_worker.set()
         for slot in self.slots:
             if slot.process and slot.process.poll() is None:
                 slot.process.terminate()
