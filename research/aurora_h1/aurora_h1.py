@@ -39,15 +39,16 @@ class AdaptiveRecurrentFusion(nn.Module):
             nn.Linear(h, h),
             nn.Sigmoid(),
         )
-        self.norm = nn.LayerNorm(h)
+        # Normalize only the added recurrent signal. Normalizing the whole token
+        # embedding stream would shift the pretrained backbone's input distribution.
+        self.recurrent_norm = nn.LayerNorm(h)
         self.residual_scale = nn.Parameter(torch.tensor(float(config.residual_scale)))
 
     def forward(self, embeddings: torch.Tensor,
                 attention_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
         recurrent, _ = self.recurrent(embeddings)
         gate = self.router(torch.cat((embeddings, recurrent), dim=-1))
-        mixed = embeddings + self.residual_scale * gate * recurrent
-        mixed = self.norm(mixed)
+        mixed = embeddings + self.residual_scale * gate * self.recurrent_norm(recurrent)
         if attention_mask is not None:
             # Preserve padding positions exactly as the incoming embeddings.
             mask = attention_mask.to(dtype=mixed.dtype).unsqueeze(-1)
