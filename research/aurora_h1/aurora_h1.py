@@ -67,6 +67,9 @@ class AuroraH1ForCausalLM(nn.Module):
             raise ValueError("Backbone must expose get_input_embeddings().embedding_dim")
         self.hidden_size = int(embedding.embedding_dim)
         self.fusion = AdaptiveRecurrentFusion(AuroraH1Config(hidden_size=self.hidden_size))
+        # Match the backbone's parameter dtype/device; otherwise a BF16/FP16
+        # pretrained embedding stream cannot enter a newly-created FP32 GRU.
+        self.fusion.to(device=embedding.weight.device, dtype=embedding.weight.dtype)
         if freeze_backbone:
             for parameter in self.backbone.parameters():
                 parameter.requires_grad_(False)
