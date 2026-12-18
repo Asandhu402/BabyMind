@@ -9,7 +9,6 @@ from typing import Optional
 
 import torch
 from torch import nn
-from transformers import AutoModelForCausalLM
 
 
 @dataclass
@@ -73,6 +72,7 @@ class AuroraH1ForCausalLM(nn.Module):
 
     @classmethod
     def from_pretrained(cls, model_id: str, **kwargs) -> "AuroraH1ForCausalLM":
+        from transformers import AutoModelForCausalLM
         trust_remote_code = kwargs.pop("trust_remote_code", False)
         backbone = AutoModelForCausalLM.from_pretrained(
             model_id, trust_remote_code=trust_remote_code, **kwargs
