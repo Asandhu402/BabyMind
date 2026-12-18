@@ -2,7 +2,7 @@ import unittest
 
 import torch
 
-from research.aurora_nova.event_field import NovaTinyLM, PairRewriteField
+from research.aurora_nova.event_field import NovaTinyModel, PairRewriteField
 
 
 class EventFieldTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class EventFieldTests(unittest.TestCase):
         self.assertEqual(result.events_used, 0)
 
     def test_gradients_flow(self):
-        model = NovaTinyLM(vocab_size=31, width=16, max_events=2, max_positions=12)
+        model = NovaTinyModel(vocab_size=31, width=16, max_events=2, max_positions=12)
         tokens = torch.randint(0, 31, (2, 7))
         logits, result = model(tokens)
         loss = logits[:, :-1].float().square().mean()
@@ -30,6 +30,7 @@ class EventFieldTests(unittest.TestCase):
         grads = [p.grad for p in model.parameters() if p.requires_grad]
         self.assertTrue(any(g is not None and torch.isfinite(g).all() for g in grads))
         self.assertEqual(logits.shape, (2, 7, 31))
+        self.assertEqual(result.events_used, 2)
 
     def test_does_not_mutate_input(self):
         model = PairRewriteField(width=8, max_events=2)
