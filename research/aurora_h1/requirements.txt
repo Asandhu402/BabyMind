@@ -1,3 +1,0 @@
-torch>=2.4
-transformers @ git+https://github.com/huggingface/transformers.git@main
-accelerate>=0.34

@@ -1,1 +1,0 @@
-"""BabyMind research prototypes."""
