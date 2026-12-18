@@ -5,14 +5,16 @@ on:
     paths:
       - "research/aurora_h1/**"
       - "research/aurora_h5/**"
-      - "research/aurora_guard/**"
+      - "research/aurora_guard/**",
+      - "research/aurora_nova/**"
       - ".github/workflows/aurora-tests.yml"
   push:
     branches: ["aurora-h1-prototype"]
     paths:
       - "research/aurora_h1/**"
       - "research/aurora_h5/**"
-      - "research/aurora_guard/**"
+      - "research/aurora_guard/**",
+      - "research/aurora_nova/**"
       - ".github/workflows/aurora-tests.yml"
 
 jobs:
