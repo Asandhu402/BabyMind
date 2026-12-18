@@ -15,7 +15,8 @@ def main() -> int:
     parser.add_argument("--model", default="huihui-ai/Huihui-Qwen3.5-0.8B-abliterated")
     parser.add_argument("--memory", default="~/.babymind/aurora_h5/memory.jsonl")
     parser.add_argument("--device", default=None, help="cpu or cuda; defaults to auto")
-    parser.add_argument("--baseline", action="store_true", help="Use original model without H1 adapter")
+    parser.add_argument("--hybrid", action="store_true", help="Enable H1; requires a trained adapter checkpoint")
+    parser.add_argument("--adapter", default=None, help="Path to aurora_h1_adapter.pt produced by train_adapter.py")
     parser.add_argument("--max-new-tokens", type=int, default=160)
     args = parser.parse_args()
 
@@ -23,7 +24,7 @@ def main() -> int:
     try:
         runtime = AuroraH5Runtime.from_pretrained(
             args.model, memory_path=args.memory, device=args.device,
-            hybrid=not args.baseline,
+            hybrid=args.hybrid, adapter_path=args.adapter,
         )
     except Exception as exc:
         print(f"Model load failed: {type(exc).__name__}: {exc}", file=sys.stderr)
