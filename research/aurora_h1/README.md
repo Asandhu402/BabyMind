@@ -24,24 +24,28 @@ Use Python 3.11+ and a recent PyTorch/Transformers installation:
 
 ```bash
 pip install -r requirements.txt
+
+Qwen3.5 support may require the current Transformers development version. Follow the model card's current installation guidance if the released package does not recognize the `qwen3_5` architecture.
 ```
 
 Set the model ID to the exact Qwen3.5-0.8B checkpoint you have access to:
 
 ```bash
-python train_adapter.py --model-id YOUR_QWEN35_08B_MODEL_ID --train-file data/train.jsonl --output-dir outputs/aurora-h1
+python train_adapter.py --model-id huihui-ai/Huihui-Qwen3.5-0.8B-abliterated --train-file data/train.jsonl --output-dir outputs/aurora-h1
 ```
 
-Each JSONL line must contain a `text` field. This first trainer uses next-token language modelling on your own legally usable text. It does not download training data.
+Each JSONL line must contain a `text` field. This first trainer uses next-token language modelling on your own legally usable text. It does not download training data. The model's tokenizer and weights are fetched from Hugging Face when you run it.
 
 For a first smoke test:
 
 ```bash
-python smoke_test.py --model-id YOUR_QWEN35_08B_MODEL_ID
+python smoke_test.py --model-id huihui-ai/Huihui-Qwen3.5-0.8B-abliterated
 ```
 
 ## Current limits
 
+- The selected checkpoint is `huihui-ai/Huihui-Qwen3.5-0.8B-abliterated`, a community abliteration of Qwen3.5-0.8B. Its model card describes it as a crude proof-of-concept; it is not the official Qwen checkpoint.
+- Qwen3.5 already uses a hybrid language architecture combining Gated DeltaNet blocks and gated attention blocks. AURORA-H1's GRU branch is an additional research experiment, not the first hybridization of Qwen.
 - The first version trains the added GRU/router adapter, not the full Qwen weights.
 - The GRU is recomputed over the current prompt during generation; this initial greedy generation path intentionally avoids KV-cache complexity and is slow.
 - No long-term memory, tool use, world model, autonomous self-modification, or consciousness claim is implemented in this neural-core prototype.
