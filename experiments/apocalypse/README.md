@@ -45,9 +45,16 @@ for turn in result["history"]:
     print(turn["action"], "=>", turn["outcome"]["message"])
 ```
 
-For multiple models, create one config per endpoint and run the same
-`run_episode(agent_from_config(config))` call for each. Keep model IDs,
-versions, prompt, temperature, and endpoint details with the scores.
+For multiple models, copy `models.example.json`, add one config per endpoint,
+and run:
+
+```bash
+python -m experiments.apocalypse.run_models my-models.json --output results.json
+```
+
+The runner executes each model against a fresh identical environment and
+saves each action, score, and error separately. Keep model IDs, versions,
+prompt, temperature, and endpoint details with the scores.
 
 For a provider requiring authentication, set `api_key_env` in its config to
 the name of an environment variable containing the key. The adapter reads the
