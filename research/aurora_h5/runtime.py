@@ -45,7 +45,8 @@ class AuroraH5Runtime:
         *,
         memory_path: str | Path = "~/.babymind/aurora_h5/memory.jsonl",
         device: str | None = None,
-        hybrid: bool = True,
+        hybrid: bool = False,
+        adapter_path: str | Path | None = None,
     ) -> "AuroraH5Runtime":
         """Load the selected checkpoint. Requires a Transformers build supporting Qwen3.5."""
         from transformers import AutoTokenizer
@@ -61,6 +62,8 @@ class AuroraH5Runtime:
             tokenizer.pad_token = tokenizer.eos_token
 
         if hybrid:
+            if adapter_path is None:
+                raise ValueError("Hybrid mode requires a trained --adapter checkpoint; use baseline mode until one exists.")
             try:
                 from ..aurora_h1.aurora_h1 import AuroraH1ForCausalLM
             except ImportError:
@@ -68,6 +71,7 @@ class AuroraH5Runtime:
             model = AuroraH1ForCausalLM.from_pretrained(
                 model_id, torch_dtype=dtype, low_cpu_mem_usage=True
             )
+            model.load_adapter(str(Path(adapter_path).expanduser()), map_location="cpu")
         else:
             from transformers import AutoModelForCausalLM
             model = AutoModelForCausalLM.from_pretrained(
