@@ -9,7 +9,10 @@ import torch
 from torch.utils.data import Dataset, DataLoader
 from transformers import AutoTokenizer
 
-from aurora_h1 import AuroraH1ForCausalLM
+try:
+    from .aurora_h1 import AuroraH1ForCausalLM
+except ImportError:
+    from aurora_h1 import AuroraH1ForCausalLM
 
 
 class JsonlTextDataset(Dataset):
