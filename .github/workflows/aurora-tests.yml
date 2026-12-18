@@ -46,4 +46,4 @@ jobs:
       - name: Test apocalypse simulation and model adapter
         env:
           PYTHONPATH: .
-        run: python -m unittest experiments.apocalypse.test_simulator experiments.apocalypse.test_llm_agent -v
+        run: python -m unittest experiments.apocalypse.test_simulator experiments.apocalypse.test_llm_agent experiments.apocalypse.test_run_models -v
