@@ -16,7 +16,7 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 try:
-    from research.aurora_h1.aurora_h1 import AuroraH1ForCausalLM
+    from .aurora_h1 import AuroraH1ForCausalLM
 except ImportError:
     from aurora_h1 import AuroraH1ForCausalLM
 
