@@ -21,6 +21,7 @@ UninstallDisplayIcon={app}\BabyMind.exe
 
 [Files]
 Source: "dist\BabyMind\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [Icons]
 Name: "{autoprograms}\BabyMind"; Filename: "{app}\BabyMind.exe"
@@ -30,4 +31,5 @@ Name: "{autodesktop}\BabyMind"; Filename: "{app}\BabyMind.exe"; Tasks: desktopic
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
 
 [Run]
+Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "Installing Microsoft Visual C++ runtime…"; Flags: waituntilterminated
 Filename: "{app}\BabyMind.exe"; Description: "Launch BabyMind"; Flags: nowait postinstall skipifsilent
