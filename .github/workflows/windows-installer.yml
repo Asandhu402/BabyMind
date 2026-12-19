@@ -49,6 +49,12 @@ jobs:
           pyinstaller --noconfirm --clean --windowed --onedir --name BabyMind --add-data "llama_runtime;llama_runtime" app.py
           if (-not (Test-Path dist\BabyMind\BabyMind.exe)) { throw "BabyMind.exe missing" }
 
+      - name: Download Microsoft Visual C++ runtime
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" -OutFile "vc_redist.x64.exe"
+          if (-not (Test-Path vc_redist.x64.exe)) { throw "Visual C++ runtime download failed" }
+
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --yes --no-progress
