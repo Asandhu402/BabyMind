@@ -178,11 +178,13 @@ class Playground(tk.Tk):
         )
         if not path:
             return
-        binary = filedialog.askopenfilename(
-            title="Choose llama-server executable (Cancel to use PATH)",
-            filetypes=[("Executable", "llama-server*"), ("All files", "*")],
-        )
-        binary = binary or "llama-server"
+        bundled = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "llama_runtime" / "llama-server.exe"
+        if not bundled.is_file():
+            bundled = Path(__file__).resolve().parent / "llama_runtime" / "llama-server.exe"
+        binary = str(bundled) if bundled.is_file() else shutil.which("llama-server.exe")
+        if not binary:
+            messagebox.showerror("Runtime missing", "The bundled llama-server runtime was not found. Please reinstall BabyMind.")
+            return
         name = Path(path).stem
         port = next((p for p in DEFAULT_PORTS if all(s.base_url != f"http://127.0.0.1:{p}" for s in self.slots)), None)
         if port is None:
