@@ -1,6 +1,11 @@
 """"A local multi-model room where up to five models talk continuously."""
 from __future__ import annotations
 
+import sys
+
+if sys.platform != "win32":
+    raise SystemExit("BabyMind is a Windows-only application. Run it on Windows 10 or 11.")
+
 import json
 import queue
 import shutil
