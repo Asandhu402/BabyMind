@@ -1,4 +1,4 @@
-""""A local multi-model room where up to five models talk continuously."""
+""""A Windows-only local AI room with four shared-conversation model views."""
 from __future__ import annotations
 
 import sys
@@ -108,10 +108,10 @@ class Playground(tk.Tk):
         ttk.Label(root, text="LOCAL AI ROOM", font=("Segoe UI", 17, "bold")).pack(anchor="w")
         ttk.Label(
             root,
-            text="Connect up to five offline models. Send one message; they take turns replying to each other continuously.",
+            text="Connect up to four local models. They share one conversation and take turns automatically.",
         ).pack(anchor="w", pady=(2, 12))
 
-        models = ttk.LabelFrame(root, text="Models (maximum 5)", padding=8)
+        models = ttk.LabelFrame(root, text="Models (maximum 4)", padding=8)
         models.pack(fill=X)
         controls = ttk.Frame(models)
         controls.pack(fill=X)
@@ -156,7 +156,7 @@ class Playground(tk.Tk):
         if len(self.slots) >= MAX_MODELS:
             if slot.process:
                 slot.process.terminate()
-            messagebox.showwarning("Five-model limit", "You can connect a maximum of five models at once.")
+            messagebox.showwarning("Four-model limit", "You can connect a maximum of four models at once.")
             return
         self.slots.append(slot)
         panel_index = len(self.slots) - 1
@@ -266,7 +266,8 @@ class Playground(tk.Tk):
         with self.conversation_lock:
             self.conversation.append({"role": "user", "content": message})
             self.conversation = self.conversation[-MAX_HISTORY_MESSAGES:]
-        self._append(f"\nYOU\n{message}\n")
+        for panel_index in range(MAX_MODELS):
+            self._append_to_panel(panel_index, f"\nYOU\n{message}\n")
         self.status_var.set("Models are talking…")
         self.wake_worker.set()
         if not self.worker_started:
@@ -316,10 +317,12 @@ class Playground(tk.Tk):
                 kind, name, value = self.events.get_nowait()
             except queue.Empty:
                 break
-            if kind == "message":
-                self._append(f"\n{name}\n{value}\n")
-            else:
-                self._append(f"\n{name} — ERROR\n{value}\n")
+            slot_index = next((i for i, slot in enumerate(self.slots) if slot.name == name), None)
+            if slot_index is not None:
+                if kind == "message":
+                    self._append_to_panel(slot_index, f"\n{name}\n{value}\n")
+                else:
+                    self._append_to_panel(slot_index, f"\n{name} — ERROR\n{value}\n")
             self.status_var.set("Models are talking…" if self.slots else "Add a model to continue.")
         self.after(100, self._drain_events)
 
