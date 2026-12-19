@@ -170,7 +170,7 @@ class Playground(tk.Tk):
 
     def _add_gguf(self):
         if len(self.slots) >= MAX_MODELS:
-            messagebox.showinfo("Five-model limit", "Remove a model before adding another.")
+            messagebox.showinfo("Four-model limit", "Remove a model before adding another.")
             return
         path = filedialog.askopenfilename(
             title="Choose a GGUF model",
@@ -198,7 +198,7 @@ class Playground(tk.Tk):
 
     def _add_endpoint(self):
         if len(self.slots) >= MAX_MODELS:
-            messagebox.showinfo("Five-model limit", "Remove a model before adding another.")
+            messagebox.showinfo("Four-model limit", "Remove a model before adding another.")
             return
         dialog = tk.Toplevel(self)
         dialog.title("Add local model endpoint")
