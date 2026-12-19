@@ -1,0 +1,68 @@
+name: Build Windows setup
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app.py"
+      - "BabyMind.iss"
+      - ".github/workflows/windows-installer.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out BabyMind
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check out llama.cpp runtime source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          path: llama.cpp
+
+      - name: Build bundled CPU runtime
+        shell: pwsh
+        run: |
+          cmake -S llama.cpp -B llama.cpp/build -A x64 -DCMAKE_INSTALL_PREFIX="$PWD/llama_runtime" -DLLAMA_BUILD_SERVER=ON -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+          cmake --build llama.cpp/build --config Release --target llama-server --parallel
+          $server = Get-ChildItem -Path llama.cpp/build -Filter llama-server.exe -Recurse | Select-Object -First 1
+          if (-not $server) { throw "llama-server.exe was not produced" }
+          New-Item -ItemType Directory -Force -Path llama_runtime | Out-Null
+          Copy-Item $server.FullName llama_runtime\llama-server.exe
+          Get-ChildItem -Path $server.DirectoryName -Filter *.dll | Copy-Item -Destination llama_runtime -Force
+          if (-not (Test-Path llama_runtime\llama-server.exe)) { throw "Bundled llama-server missing" }
+
+      - name: Package BabyMind with Python runtime
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          pyinstaller --noconfirm --clean --windowed --onedir --name BabyMind --add-data "llama_runtime;llama_runtime" app.py
+          if (-not (Test-Path dist\BabyMind\BabyMind.exe)) { throw "BabyMind.exe missing" }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Create one-click setup
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path installer | Out-Null
+          & "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe" BabyMind.iss
+          if (-not (Test-Path installer\BabyMind-Setup.exe)) { throw "Setup EXE missing" }
+
+      - name: Upload setup EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: BabyMind-Windows-Setup
+          path: installer/BabyMind-Setup.exe
+          if-no-files-found: error
