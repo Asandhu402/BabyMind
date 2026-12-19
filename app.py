@@ -19,7 +19,7 @@ from pathlib import Path
 from tkinter import END, BOTH, LEFT, RIGHT, X, Y, filedialog, messagebox, ttk
 import tkinter as tk
 
-MAX_MODELS = 5
+MAX_MODELS = 4
 DEFAULT_PORTS = (39741, 39742, 39743, 39744, 39745)
 MAX_HISTORY_MESSAGES = 32
 
@@ -124,13 +124,22 @@ class Playground(tk.Tk):
         self.model_list.pack(fill=X, pady=(8, 4))
         ttk.Button(models, text="Remove selected", command=self._remove_selected).pack(anchor="e")
 
-        room = ttk.LabelFrame(root, text="Live conversation", padding=8)
+        room = ttk.LabelFrame(root, text="Shared simulator — four model views", padding=8)
         room.pack(fill=BOTH, expand=True, pady=10)
-        self.output = tk.Text(room, wrap="word", state="disabled", font=("Segoe UI", 10))
-        scroll = ttk.Scrollbar(room, command=self.output.yview)
-        self.output.configure(yscrollcommand=scroll.set)
-        scroll.pack(side=RIGHT, fill=Y)
-        self.output.pack(side=LEFT, fill=BOTH, expand=True)
+        self.panels = {}
+        self.panel_titles = {}
+        for index in range(MAX_MODELS):
+            panel = ttk.LabelFrame(room, text=f"AI {index + 1} — empty", padding=5)
+            panel.grid(row=index // 2, column=index % 2, sticky="nsew", padx=4, pady=4)
+            view = tk.Text(panel, wrap="word", state="disabled", font=("Segoe UI", 9), height=9)
+            scroll = ttk.Scrollbar(panel, command=view.yview)
+            view.configure(yscrollcommand=scroll.set)
+            scroll.pack(side=RIGHT, fill=Y)
+            view.pack(side=LEFT, fill=BOTH, expand=True)
+            self.panels[index] = view
+            self.panel_titles[index] = panel
+            room.grid_columnconfigure(index % 2, weight=1)
+            room.grid_rowconfigure(index // 2, weight=1)
 
         composer = ttk.LabelFrame(root, text="Your message", padding=8)
         composer.pack(fill=X)
@@ -150,6 +159,8 @@ class Playground(tk.Tk):
             messagebox.showwarning("Five-model limit", "You can connect a maximum of five models at once.")
             return
         self.slots.append(slot)
+        panel_index = len(self.slots) - 1
+        self.panel_titles[panel_index].configure(text=f"{slot.name} — connected")
         self.model_list.insert("", END, iid=str(id(slot)), values=(
             slot.name, slot.base_url, slot.source,
             "Connected" if slot.source == "endpoint" else "Starting",
@@ -224,7 +235,22 @@ class Playground(tk.Tk):
         if slot:
             if slot.process and slot.process.poll() is None:
                 slot.process.terminate()
+            removed_index = self.slots.index(slot)
             self.slots.remove(slot)
+            for i in range(removed_index, MAX_MODELS):
+                view = self.panels[i]
+                view.configure(state="normal")
+                view.delete("1.0", END)
+                view.configure(state="disabled")
+                if i < len(self.slots):
+                    self.panel_titles[i].configure(text=f"{self.slots[i].name} — connected")
+                    old_view = self.panels[i + 1] if i + 1 < MAX_MODELS else None
+                    if old_view is not None:
+                        view.configure(state="normal")
+                        view.insert("1.0", old_view.get("1.0", END))
+                        view.configure(state="disabled")
+                else:
+                    self.panel_titles[i].configure(text=f"AI {i + 1} — empty")
         self.model_list.delete(target)
 
     def _send_message(self):
@@ -295,11 +321,12 @@ class Playground(tk.Tk):
             self.status_var.set("Models are talking…" if self.slots else "Add a model to continue.")
         self.after(100, self._drain_events)
 
-    def _append(self, value):
-        self.output.configure(state="normal")
-        self.output.insert(END, value)
-        self.output.see(END)
-        self.output.configure(state="disabled")
+    def _append_to_panel(self, index, value):
+        view = self.panels[index]
+        view.configure(state="normal")
+        view.insert(END, value)
+        view.see(END)
+        view.configure(state="disabled")
 
     def _close(self):
         self.shutdown.set()
